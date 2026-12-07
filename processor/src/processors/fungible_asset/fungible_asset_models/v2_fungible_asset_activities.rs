@@ -138,8 +138,10 @@ impl FungibleAssetActivity {
                         store_address_to_deleted_fa_store_events.get(&storage_id);
                     match deleted_fa_store_event {
                         Some(deleted_fa_store_event) => {
-                            maybe_owner_address = Some(deleted_fa_store_event.owner.clone());
-                            maybe_asset_type = Some(deleted_fa_store_event.metadata.clone());
+                            maybe_owner_address =
+                                Some(standardize_address(&deleted_fa_store_event.owner));
+                            maybe_asset_type =
+                                Some(standardize_address(&deleted_fa_store_event.metadata));
                         },
                         None => {
                             // There might not be a deletion event if the transaction was committed before FungibleStoreDeletion
@@ -415,5 +417,44 @@ impl From<FungibleAssetActivity> for PostgresFungibleAssetActivity {
             transaction_timestamp: raw.transaction_timestamp,
             storage_refund_amount: raw.storage_refund_amount,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Event data writes addresses without leading zeros.
+    #[test]
+    fn test_deleted_store_activity_standardizes_owner_and_asset_type() {
+        let event = Event {
+            type_str: "0x1::fungible_asset::Withdraw".to_string(),
+            data: r#"{"store":"0xabc","amount":"100"}"#.to_string(),
+            ..Default::default()
+        };
+        let deleted_stores = AHashMap::from([(
+            standardize_address("0xabc"),
+            FungibleAssetStoreDeletionEvent {
+                store: "0xabc".to_string(),
+                owner: "0xdef".to_string(),
+                metadata: "0xa".to_string(),
+            },
+        )]);
+
+        let activity = FungibleAssetActivity::get_v2_from_event(
+            &event,
+            1,
+            1,
+            chrono::NaiveDateTime::default(),
+            0,
+            &None,
+            &AHashMap::new(),
+            &deleted_stores,
+        )
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(activity.owner_address, Some(standardize_address("0xdef")));
+        assert_eq!(activity.asset_type, Some(standardize_address("0xa")));
     }
 }

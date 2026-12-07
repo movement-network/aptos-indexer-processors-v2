@@ -81,6 +81,12 @@ mod sdk_fungible_asset_processor_tests {
     };
     use processor::processors::fungible_asset::fungible_asset_processor::FungibleAssetProcessor;
 
+    // Aptos mainnet, imported by upstream after the aptos-indexer-test-transactions revision this
+    // repository pins.
+    pub const IMPORTED_MAINNET_TXNS_2953383999_FA_SECONDARY_STORE_DELETION: &[u8] = include_bytes!(
+        "test_transactions/aptos_mainnet/2953383999_fa_secondary_store_deletion.json"
+    );
+
     // Test case for processing a specific testnet transaction (Validator Transaction)
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_fungible_asset_processor_validator_txn() {
@@ -329,6 +335,17 @@ mod sdk_fungible_asset_processor_tests {
         process_single_batch_txns(
             &[IMPORTED_MAINNET_TXNS_2662373625_FA_SECONDARY_STORE_BURNT_WITH_DELETION_EVENT],
             Some("fungible_store_deletion_event".to_string()),
+        )
+        .await;
+    }
+
+    /// The deleted store 0x0c85..787 has a leading zero, which the FungibleStoreDeletion event
+    /// omits.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn test_fungible_asset_processor_fa_secondary_store_deletion() {
+        process_single_batch_txns(
+            &[IMPORTED_MAINNET_TXNS_2953383999_FA_SECONDARY_STORE_DELETION],
+            Some("fa_secondary_store_deletion".to_string()),
         )
         .await;
     }
