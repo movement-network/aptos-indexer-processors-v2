@@ -85,6 +85,10 @@ mod sdk_token_v2_processor_tests {
     };
     use processor::processors::token_v2::token_v2_processor::TokenV2Processor;
 
+    pub const MOVEMENT_MAINNET_TXNS_104592119_TOKEN_V2_MUTATION_MODULE_EVENTS: &[u8] = include_bytes!(
+        "test_transactions/movement_mainnet/104592119_token_v2_mutation_module_events.json"
+    );
+
     /**
     * This test includes processing for the following:
     * - Resources
@@ -223,6 +227,20 @@ mod sdk_token_v2_processor_tests {
         process_single_transaction(
             IMPORTED_MAINNET_TXNS_967255533_TOKEN_V2_MUTATION_EVENT,
             Some("test_token_v2_mutation_event".to_string()),
+        )
+        .await;
+    }
+
+    /**
+     * Movement mainnet version 104592119 (nft_launchpad::reveal_nfts).
+     * - Events
+     *      - 0x4::token::Mutation (module event, emitted at 0x0)
+     */
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn test_token_v2_mutation_module_events() {
+        process_single_transaction(
+            MOVEMENT_MAINNET_TXNS_104592119_TOKEN_V2_MUTATION_MODULE_EVENTS,
+            Some("test_token_v2_mutation_module_events".to_string()),
         )
         .await;
     }
