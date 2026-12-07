@@ -1,0 +1,11 @@
+[
+  {
+    "staking_pool_address": "0x830bfd0cd58b06dc938d409b6f3bc8ee97818ffcf9b32d714c068454afb644c7",
+    "total_coins": "10586320693396998",
+    "total_shares": "9858015691906571.7769601442018576",
+    "last_transaction_version": 227226491,
+    "active_table_handle": "0x25c8bafae7f797d2b9a20de81853bcfe0078661761be53b59b0690ce3b0a378e",
+    "operator_commission_percentage": "1000",
+    "inactive_table_handle": "0x8d96a1fa26ef8776d85d8537bfadc6e9d076d03c7ca66c5c56816bf4b0c7180a"
+  }
+]

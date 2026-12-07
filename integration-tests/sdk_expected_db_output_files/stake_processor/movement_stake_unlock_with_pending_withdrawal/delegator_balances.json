@@ -1,0 +1,62 @@
+[
+  {
+    "transaction_version": 227226491,
+    "write_set_change_index": 7,
+    "delegator_address": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "pool_address": "0x830bfd0cd58b06dc938d409b6f3bc8ee97818ffcf9b32d714c068454afb644c7",
+    "pool_type": "active_shares",
+    "table_handle": "0x25c8bafae7f797d2b9a20de81853bcfe0078661761be53b59b0690ce3b0a378e",
+    "shares": "0",
+    "parent_table_handle": "0x25c8bafae7f797d2b9a20de81853bcfe0078661761be53b59b0690ce3b0a378e"
+  },
+  {
+    "transaction_version": 227226491,
+    "write_set_change_index": 8,
+    "delegator_address": "0x393f2add5c400fbe4088fc90258bd57e2e6f0a1430418b9575080e65700b6f01",
+    "pool_address": "0x830bfd0cd58b06dc938d409b6f3bc8ee97818ffcf9b32d714c068454afb644c7",
+    "pool_type": "active_shares",
+    "table_handle": "0x25c8bafae7f797d2b9a20de81853bcfe0078661761be53b59b0690ce3b0a378e",
+    "shares": "35452165369422.0992602132527219",
+    "parent_table_handle": "0x25c8bafae7f797d2b9a20de81853bcfe0078661761be53b59b0690ce3b0a378e"
+  },
+  {
+    "transaction_version": 227226491,
+    "write_set_change_index": 9,
+    "delegator_address": "0x6b73453969f060a5e811ace99df6c90c91a46f674b64a11a85227329e729b6ff",
+    "pool_address": "0x830bfd0cd58b06dc938d409b6f3bc8ee97818ffcf9b32d714c068454afb644c7",
+    "pool_type": "active_shares",
+    "table_handle": "0x25c8bafae7f797d2b9a20de81853bcfe0078661761be53b59b0690ce3b0a378e",
+    "shares": "0",
+    "parent_table_handle": "0x25c8bafae7f797d2b9a20de81853bcfe0078661761be53b59b0690ce3b0a378e"
+  },
+  {
+    "transaction_version": 227226491,
+    "write_set_change_index": 13,
+    "delegator_address": "0x6b73453969f060a5e811ace99df6c90c91a46f674b64a11a85227329e729b6ff",
+    "pool_address": "0x830bfd0cd58b06dc938d409b6f3bc8ee97818ffcf9b32d714c068454afb644c7",
+    "pool_type": "inactive_shares",
+    "table_handle": "0x6a9184fb87507e49c691af95a542957d6013188c41705d5071eecd8930c7fd80",
+    "shares": "0",
+    "parent_table_handle": "0x8d96a1fa26ef8776d85d8537bfadc6e9d076d03c7ca66c5c56816bf4b0c7180a"
+  },
+  {
+    "transaction_version": 227226491,
+    "write_set_change_index": 17,
+    "delegator_address": "0x393f2add5c400fbe4088fc90258bd57e2e6f0a1430418b9575080e65700b6f01",
+    "pool_address": "0x830bfd0cd58b06dc938d409b6f3bc8ee97818ffcf9b32d714c068454afb644c7",
+    "pool_type": "inactive_shares",
+    "table_handle": "0xccef26e8ffd5a266dc11e4a7f23a0e29c7ad2059eb787b314285ddaeeed0ff31",
+    "shares": "841138850.9598632478389181",
+    "parent_table_handle": "0x8d96a1fa26ef8776d85d8537bfadc6e9d076d03c7ca66c5c56816bf4b0c7180a"
+  },
+  {
+    "transaction_version": 227226491,
+    "write_set_change_index": 18,
+    "delegator_address": "0x6b73453969f060a5e811ace99df6c90c91a46f674b64a11a85227329e729b6ff",
+    "pool_address": "0x830bfd0cd58b06dc938d409b6f3bc8ee97818ffcf9b32d714c068454afb644c7",
+    "pool_type": "inactive_shares",
+    "table_handle": "0xccef26e8ffd5a266dc11e4a7f23a0e29c7ad2059eb787b314285ddaeeed0ff31",
+    "shares": "27293466045.2043355349082486",
+    "parent_table_handle": "0x8d96a1fa26ef8776d85d8537bfadc6e9d076d03c7ca66c5c56816bf4b0c7180a"
+  }
+]

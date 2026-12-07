@@ -35,7 +35,8 @@ pub type TableHandle = String;
 pub type Address = String;
 pub type ShareToStakingPoolMapping = AHashMap<TableHandle, DelegatorPoolBalanceMetadata>;
 pub type ShareToPoolMapping = AHashMap<TableHandle, PoolBalanceMetadata>;
-pub type CurrentDelegatorBalancePK = (Address, Address, String);
+/// (delegator_address, pool_address, pool_type, table_handle), the primary key of current_delegator_balances
+pub type CurrentDelegatorBalancePK = (Address, Address, String, TableHandle);
 pub type CurrentDelegatorBalanceMap = AHashMap<CurrentDelegatorBalancePK, CurrentDelegatorBalance>;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -64,7 +65,7 @@ pub struct DelegatorBalance {
 }
 
 #[derive(Debug, Identifiable, Queryable)]
-#[diesel(primary_key(delegator_address, pool_address, pool_type))]
+#[diesel(primary_key(delegator_address, pool_address, pool_type, table_handle))]
 #[diesel(table_name = current_delegator_balances)]
 pub struct CurrentDelegatorBalanceQuery {
     pub delegator_address: String,
@@ -542,6 +543,7 @@ impl CurrentDelegatorBalance {
                         current_delegator_balance.delegator_address.clone(),
                         current_delegator_balance.pool_address.clone(),
                         current_delegator_balance.pool_type.clone(),
+                        current_delegator_balance.table_handle.clone(),
                     ),
                     current_delegator_balance,
                 );
@@ -648,7 +650,7 @@ impl From<DelegatorBalance> for ParquetDelegatorBalance {
 
 // Postgres models
 #[derive(Clone, Debug, Deserialize, FieldCount, Identifiable, Insertable, Serialize)]
-#[diesel(primary_key(delegator_address, pool_address, pool_type))]
+#[diesel(primary_key(delegator_address, pool_address, pool_type, table_handle))]
 #[diesel(table_name = current_delegator_balances)]
 pub struct PostgresCurrentDelegatorBalance {
     pub delegator_address: String,

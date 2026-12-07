@@ -74,6 +74,10 @@ mod tests {
     };
     use processor::processors::stake::stake_processor::StakeProcessor;
 
+    pub const MOVEMENT_MAINNET_TXNS_227226491_STAKE_UNLOCK_WITH_PENDING_WITHDRAWAL: &[u8] = include_bytes!(
+        "test_transactions/movement_mainnet/227226491_stake_unlock_with_pending_withdrawal.json"
+    );
+
     /**
      * - 0x1::delegation_pool::DelegationPool
      * - 0x1::delegation_pool::UnlockStakeEvent
@@ -160,6 +164,20 @@ mod tests {
         process_single_mainnet_event_txn(
             IMPORTED_MAINNET_TXNS_1831971037_STAKE_DELEGATION_POOL,
             Some("mainnet_stake_delegation_pool".to_string()),
+        )
+        .await;
+    }
+
+    /**
+     * Movement mainnet version 227226491 (delegation_pool::unlock). The delegator's pending
+     * withdrawal from lockup cycle 18 is executed and new shares are unlocked into cycle 21,
+     * so one transaction changes two inactive share tables for the same delegator.
+     */
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn movement_stake_unlock_with_pending_withdrawal() {
+        process_single_mainnet_event_txn(
+            MOVEMENT_MAINNET_TXNS_227226491_STAKE_UNLOCK_WITH_PENDING_WITHDRAWAL,
+            Some("movement_stake_unlock_with_pending_withdrawal".to_string()),
         )
         .await;
     }
