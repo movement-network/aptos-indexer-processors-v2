@@ -13,6 +13,7 @@ use crate::{
 };
 use ahash::AHashMap;
 use allocative_derive::Allocative;
+use anyhow::Context;
 use aptos_indexer_processor_sdk::{
     aptos_protos::transaction::v1::{DeleteResource, WriteResource},
     postgres::utils::database::{DbContext, DbPoolConnection},
@@ -190,10 +191,10 @@ impl Object {
                         db_context.query_retries,
                         db_context.query_retry_delay_ms,
                     )
-                    .await
+                    .await?
                     {
-                        Ok(object) => object,
-                        Err(_) => {
+                        Some(object) => object,
+                        None => {
                             tracing::error!(
                             transaction_version = txn_version,
                             lookup_key = &resource.resource_address,
@@ -243,19 +244,20 @@ impl Object {
     }
 
     /// This is actually not great because object owner can change. The best we can do now though.
-    /// This will loop forever until we get the object from the db
+    /// Ok(None) if no current_objects row has this address; Err if the database lookup failed.
     pub async fn get_current_object(
         conn: &mut DbPoolConnection<'_>,
         object_address: &str,
         query_retries: u32,
         query_retry_delay_ms: u64,
-    ) -> anyhow::Result<CurrentObject> {
+    ) -> anyhow::Result<Option<CurrentObject>> {
         let mut tried = 0;
+        let mut last_error = None;
         while tried < query_retries {
             tried += 1;
             match CurrentObjectQuery::get_by_address(object_address, conn).await {
                 Ok(res) => {
-                    return Ok(CurrentObject {
+                    return Ok(Some(CurrentObject {
                         object_address: res.object_address,
                         owner_address: res.owner_address,
                         state_key_hash: res.state_key_hash,
@@ -265,9 +267,10 @@ impl Object {
                         is_deleted: res.is_deleted,
                         untransferrable: res.untransferrable,
                         block_timestamp: chrono::NaiveDateTime::default(), // this won't be used
-                    });
+                    }));
                 },
-                Err(_) => {
+                Err(e) => {
+                    last_error = Some(e);
                     if tried < query_retries {
                         tokio::time::sleep(std::time::Duration::from_millis(query_retry_delay_ms))
                             .await;
@@ -275,7 +278,13 @@ impl Object {
                 },
             }
         }
-        Err(anyhow::anyhow!("Failed to get object owner"))
+        match last_error {
+            Some(diesel::result::Error::NotFound) => Ok(None),
+            Some(e) => Err(e.into()),
+            // query_retries is 0, so no query ran: that is not evidence that the row is missing.
+            None => Err(anyhow::anyhow!("no query was made (query_retries is 0)")),
+        }
+        .with_context(|| format!("Failed to get the current object {object_address}"))
     }
 }
 
