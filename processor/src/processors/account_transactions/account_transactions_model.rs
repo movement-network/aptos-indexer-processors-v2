@@ -167,3 +167,52 @@ impl From<AccountTransaction> for PostgresAccountTransaction {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aptos_indexer_processor_sdk::aptos_protos::{
+        transaction::v1::{
+            account_signature::{Signature as AccountSignatureEnum, Type as AccountSignatureType},
+            signature::{Signature as SignatureEnum, Type as SignatureType},
+            AccountSignature, Ed25519Signature, FeePayerSignature, Signature, TransactionInfo,
+            UserTransaction as UserTransactionPb, UserTransactionRequest,
+        },
+        util::timestamp::Timestamp,
+    };
+
+    /// The fee payer is linked through its signature, even when nothing else in the
+    /// transaction refers to it.
+    #[test]
+    fn test_get_accounts_includes_the_fee_payer() {
+        let ed25519 = AccountSignature {
+            r#type: AccountSignatureType::Ed25519 as i32,
+            signature: Some(AccountSignatureEnum::Ed25519(Ed25519Signature::default())),
+        };
+        let transaction = Transaction {
+            timestamp: Some(Timestamp::default()),
+            info: Some(TransactionInfo::default()),
+            txn_data: Some(TxnData::User(UserTransactionPb {
+                request: Some(UserTransactionRequest {
+                    sender: "0x1".to_string(),
+                    signature: Some(Signature {
+                        r#type: SignatureType::FeePayer as i32,
+                        signature: Some(SignatureEnum::FeePayer(FeePayerSignature {
+                            sender: Some(ed25519.clone()),
+                            fee_payer_address: "0x2".to_string(),
+                            fee_payer_signer: Some(ed25519),
+                            ..Default::default()
+                        })),
+                    }),
+                    ..Default::default()
+                }),
+                events: vec![],
+            })),
+            ..Default::default()
+        };
+
+        let accounts = AccountTransaction::get_accounts(&transaction);
+
+        assert!(accounts.contains(&standardize_address("0x2")));
+    }
+}
