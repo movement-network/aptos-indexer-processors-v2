@@ -277,7 +277,7 @@ impl TokenOwnershipV2 {
                 // people might already be using it with the latter meaning so let's include both.
                 let is_soulbound = if object_metadatas
                     .get(&token_data_id)
-                    .map(|obj| obj.untransferable.as_ref())
+                    .and_then(|obj| obj.untransferable.as_ref())
                     .is_some()
                 {
                     true
