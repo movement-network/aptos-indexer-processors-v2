@@ -12,6 +12,7 @@ use crate::{
     schema::current_delegated_voter,
 };
 use ahash::AHashMap;
+use anyhow::Context;
 use aptos_indexer_processor_sdk::{
     aptos_protos::transaction::v1::WriteTableItem, postgres::utils::database::DbPoolConnection,
     utils::convert::standardize_address,
@@ -96,8 +97,8 @@ impl CurrentDelegatedVoter {
                 Some(pool_address) => pool_address.clone(),
                 None => {
                     // look up from db
-                    Self::get_delegation_pool_address_by_table_handle(conn, &table_handle, query_retries, query_retry_delay_ms).await
-                        .unwrap_or_else(|_| {
+                    Self::get_delegation_pool_address_by_table_handle(conn, &table_handle, query_retries, query_retry_delay_ms).await?
+                        .unwrap_or_else(|| {
                             tracing::error!(
                                 transaction_version = txn_version,
                                 lookup_key = &table_handle,
@@ -169,7 +170,7 @@ impl CurrentDelegatedVoter {
                         query_retries,
                         query_retry_delay_ms,
                     )
-                    .await
+                    .await?
                 },
             };
             if !already_exists {
@@ -187,20 +188,25 @@ impl CurrentDelegatedVoter {
         Ok(None)
     }
 
+    /// Ok(None) if no row has this vote delegation table handle; Err if the database lookup failed.
     pub async fn get_delegation_pool_address_by_table_handle(
         conn: &mut DbPoolConnection<'_>,
         table_handle: &str,
         query_retries: u32,
         query_retry_delay_ms: u64,
-    ) -> anyhow::Result<String> {
+    ) -> anyhow::Result<Option<String>> {
         let mut tried = 0;
+        let mut last_error = None;
         while tried < query_retries {
             tried += 1;
             match CurrentDelegatedVoterQuery::get_by_table_handle(conn, table_handle).await {
                 Ok(current_delegated_voter_query_result) => {
-                    return Ok(current_delegated_voter_query_result.delegation_pool_address);
+                    return Ok(Some(
+                        current_delegated_voter_query_result.delegation_pool_address,
+                    ));
                 },
-                Err(_) => {
+                Err(e) => {
+                    last_error = Some(e);
                     if tried < query_retries {
                         tokio::time::sleep(std::time::Duration::from_millis(query_retry_delay_ms))
                             .await;
@@ -208,19 +214,29 @@ impl CurrentDelegatedVoter {
                 },
             }
         }
-        Err(anyhow::anyhow!(
-            "Failed to get delegation pool address from vote delegation write table handle"
-        ))
+        match last_error {
+            Some(diesel::result::Error::NotFound) => Ok(None),
+            Some(e) => Err(e.into()),
+            // query_retries is 0, so no query ran: that is not evidence that the row is missing.
+            None => Err(anyhow::anyhow!("no query was made (query_retries is 0)")),
+        }
+        .with_context(|| {
+            format!(
+                "Failed to get delegation pool address from vote delegation table handle {table_handle}"
+            )
+        })
     }
 
+    /// Ok(false) if the voter row does not exist; Err if the database lookup failed.
     pub async fn get_existence_by_pk(
         conn: &mut DbPoolConnection<'_>,
         delegator_address: &str,
         delegation_pool_address: &str,
         query_retries: u32,
         query_retry_delay_ms: u64,
-    ) -> bool {
+    ) -> anyhow::Result<bool> {
         let mut tried = 0;
+        let mut last_error = None;
         while tried < query_retries {
             tried += 1;
             match CurrentDelegatedVoterQuery::get_by_pk(
@@ -230,8 +246,9 @@ impl CurrentDelegatedVoter {
             )
             .await
             {
-                Ok(_) => return true,
-                Err(_) => {
+                Ok(_) => return Ok(true),
+                Err(e) => {
+                    last_error = Some(e);
                     if tried < query_retries {
                         tokio::time::sleep(std::time::Duration::from_millis(query_retry_delay_ms))
                             .await;
@@ -239,7 +256,17 @@ impl CurrentDelegatedVoter {
                 },
             }
         }
-        false
+        match last_error {
+            Some(diesel::result::Error::NotFound) => Ok(false),
+            Some(e) => Err(e.into()),
+            // query_retries is 0, so no query ran: that is not evidence that the row is missing.
+            None => Err(anyhow::anyhow!("no query was made (query_retries is 0)")),
+        }
+        .with_context(|| {
+            format!(
+                "Failed to check the delegated voter of {delegator_address} in pool {delegation_pool_address}"
+            )
+        })
     }
 }
 

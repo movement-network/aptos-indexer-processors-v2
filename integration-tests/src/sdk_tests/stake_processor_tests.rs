@@ -61,8 +61,12 @@ mod tests {
             },
         },
     };
-    use aptos_indexer_processor_sdk::testing_framework::{
-        cli_parser::get_test_config, database::TestDatabase,
+    use aptos_indexer_processor_sdk::{
+        postgres::utils::database::{new_db_pool, run_migrations},
+        testing_framework::{
+            cli_parser::get_test_config,
+            database::{PostgresTestDatabase, TestDatabase},
+        },
     };
     use aptos_indexer_test_transactions::json_transactions::generated_transactions::{
         IMPORTED_MAINNET_TXNS_118489_PROPOSAL_VOTE,
@@ -72,7 +76,16 @@ mod tests {
         IMPORTED_MAINNET_TXNS_1831971037_STAKE_DELEGATION_POOL,
         IMPORTED_MAINNET_TXNS_4827964_STAKE_INITIALIZE,
     };
-    use processor::processors::stake::stake_processor::StakeProcessor;
+    use processor::{
+        processors::stake::{
+            models::{
+                current_delegated_voter::CurrentDelegatedVoter,
+                delegator_balances::CurrentDelegatorBalance,
+            },
+            stake_processor::StakeProcessor,
+        },
+        MIGRATIONS,
+    };
 
     pub const MOVEMENT_MAINNET_TXNS_227226491_STAKE_UNLOCK_WITH_PENDING_WITHDRAWAL: &[u8] = include_bytes!(
         "test_transactions/movement_mainnet/227226491_stake_unlock_with_pending_withdrawal.json"
@@ -180,6 +193,88 @@ mod tests {
             Some("movement_stake_unlock_with_pending_withdrawal".to_string()),
         )
         .await;
+    }
+
+    /**
+     * The lookups of earlier stake rows must tell a missing row from a failed query. Before the
+     * migrations run the tables do not exist, so every query fails; afterwards they are empty,
+     * so the rows are missing, unless no query is attempted.
+     */
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn stake_lookups_return_database_errors() {
+        let mut db = PostgresTestDatabase::new();
+        db.setup().await.unwrap();
+        let db_url = db.get_db_url();
+        let pool = new_db_pool(&db_url, Some(1)).await.unwrap();
+        let (address, handle) = ("0x1", "0x2");
+
+        {
+            let mut conn = pool.get().await.unwrap();
+            assert!(
+                CurrentDelegatedVoter::get_existence_by_pk(&mut conn, address, address, 1, 0)
+                    .await
+                    .is_err()
+            );
+            assert!(
+                CurrentDelegatedVoter::get_delegation_pool_address_by_table_handle(
+                    &mut conn, handle, 1, 0
+                )
+                .await
+                .is_err()
+            );
+            assert!(
+                CurrentDelegatorBalance::get_staking_pool_from_inactive_share_handle(
+                    &mut conn, handle, 1, 0
+                )
+                .await
+                .is_err()
+            );
+        }
+
+        run_migrations(db_url, pool.clone(), MIGRATIONS).await;
+        let mut conn = pool.get().await.unwrap();
+        assert!(
+            !CurrentDelegatedVoter::get_existence_by_pk(&mut conn, address, address, 1, 0)
+                .await
+                .unwrap()
+        );
+        assert_eq!(
+            CurrentDelegatedVoter::get_delegation_pool_address_by_table_handle(
+                &mut conn, handle, 1, 0
+            )
+            .await
+            .unwrap(),
+            None
+        );
+        assert_eq!(
+            CurrentDelegatorBalance::get_staking_pool_from_inactive_share_handle(
+                &mut conn, handle, 1, 0
+            )
+            .await
+            .unwrap(),
+            None
+        );
+
+        // With no attempts no query runs, which says nothing about the row.
+        assert!(
+            CurrentDelegatedVoter::get_existence_by_pk(&mut conn, address, address, 0, 0)
+                .await
+                .is_err()
+        );
+        assert!(
+            CurrentDelegatedVoter::get_delegation_pool_address_by_table_handle(
+                &mut conn, handle, 0, 0
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            CurrentDelegatorBalance::get_staking_pool_from_inactive_share_handle(
+                &mut conn, handle, 0, 0
+            )
+            .await
+            .is_err()
+        );
     }
 
     // Helper function to abstract out the single transaction processing

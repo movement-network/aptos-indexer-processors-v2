@@ -177,10 +177,10 @@ impl CurrentDelegatorBalance {
                         query_retries,
                         query_retry_delay_ms,
                     )
-                    .await
+                    .await?
                     {
-                        Ok(pool) => pool,
-                        Err(_) => {
+                        Some(pool) => pool,
+                        None => {
                             tracing::error!(
                                 transaction_version = txn_version,
                                 lookup_key = &inactive_pool_handle,
@@ -315,7 +315,7 @@ impl CurrentDelegatorBalance {
                     query_retries,
                     query_retry_delay_ms,
                 )
-                .await
+                .await?
                 .context(format!(
                     "Failed to get staking pool from inactive share handle {inactive_pool_handle}, txn version {txn_version}"
                 ))?,
@@ -410,20 +410,25 @@ impl CurrentDelegatorBalance {
         }
     }
 
+    /// Ok(None) if no row has this parent table handle; Err if the database lookup failed.
     pub async fn get_staking_pool_from_inactive_share_handle(
         conn: &mut DbPoolConnection<'_>,
         table_handle: &str,
         query_retries: u32,
         query_retry_delay_ms: u64,
-    ) -> anyhow::Result<String> {
+    ) -> anyhow::Result<Option<String>> {
         let mut tried = 0;
+        let mut last_error = None;
         while tried < query_retries {
             tried += 1;
             match CurrentDelegatorBalanceQuery::get_by_inactive_share_handle(conn, table_handle)
                 .await
             {
-                Ok(current_delegator_balance) => return Ok(current_delegator_balance.pool_address),
-                Err(_) => {
+                Ok(current_delegator_balance) => {
+                    return Ok(Some(current_delegator_balance.pool_address))
+                },
+                Err(e) => {
+                    last_error = Some(e);
                     if tried < query_retries {
                         tokio::time::sleep(std::time::Duration::from_millis(query_retry_delay_ms))
                             .await;
@@ -431,9 +436,15 @@ impl CurrentDelegatorBalance {
                 },
             }
         }
-        Err(anyhow::anyhow!(
-            "Failed to get staking pool address from inactive share handle"
-        ))
+        match last_error {
+            Some(diesel::result::Error::NotFound) => Ok(None),
+            Some(e) => Err(e.into()),
+            // query_retries is 0, so no query ran: that is not evidence that the row is missing.
+            None => Err(anyhow::anyhow!("no query was made (query_retries is 0)")),
+        }
+        .with_context(|| {
+            format!("Failed to get staking pool address from inactive share handle {table_handle}")
+        })
     }
 
     pub async fn from_transaction(
@@ -501,8 +512,7 @@ impl CurrentDelegatorBalance {
                             query_retry_delay_ms,
                             txn_timestamp,
                         )
-                        .await
-                        .unwrap()
+                        .await?
                     }
                 },
                 Change::WriteTableItem(table_item) => {
@@ -530,8 +540,7 @@ impl CurrentDelegatorBalance {
                             query_retry_delay_ms,
                             txn_timestamp,
                         )
-                        .await
-                        .unwrap()
+                        .await?
                     }
                 },
                 _ => None,
