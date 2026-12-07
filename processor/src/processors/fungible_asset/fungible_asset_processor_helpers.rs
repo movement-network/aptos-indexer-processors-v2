@@ -1,7 +1,9 @@
 // Copyright © Aptos Foundation
 // SPDX-License-Identifier: Apache-2.0
 
-use super::fungible_asset_models::v2_fungible_asset_activities::StoreAddressToDeletedFungibleAssetStoreEvent;
+use super::fungible_asset_models::v2_fungible_asset_activities::{
+    StoreAddressToDeletedFungibleAssetStoreEvent, StoreAddressToFungibleAssetStoreDeletions,
+};
 use crate::{
     db::resources::{FromWriteResource, V2FungibleAssetResource},
     processors::{
@@ -177,6 +179,8 @@ pub async fn parse_v2_coin(
             // Same as above but for fungible asset store deletions. Now we have an event that contains all metadata
             // about the deleted store.
             let mut store_address_to_deleted_fa_store_events: StoreAddressToDeletedFungibleAssetStoreEvent = AHashMap::new();
+            // Every deletion per store with its index in `events`, for activities (see the type).
+            let mut store_address_to_fa_store_deletions: StoreAddressToFungibleAssetStoreDeletions = AHashMap::new();
             // Loop 1: to get all object addresses
             // Need to do a first pass to get all the object addresses and insert them into the helper
             for wsc in transaction_info.changes.iter() {
@@ -194,7 +198,7 @@ pub async fn parse_v2_coin(
             }
 
             // Loop 2: Get the metadata from events to parse v1 coin and v2 fungible asset
-            for event in events.iter() {
+            for (event_index, event) in events.iter().enumerate() {
                 if let Some(fa_store_deletion_event) = FungibleAssetStoreDeletionEvent::from_event(
                     event.type_str.as_str(),
                     &event.data,
@@ -202,6 +206,10 @@ pub async fn parse_v2_coin(
                 ) {
                     // Standardize the store address to ensure consistent lookup
                     let standardized_store = standardize_address(&fa_store_deletion_event.store);
+                    store_address_to_fa_store_deletions
+                        .entry(standardized_store.clone())
+                        .or_default()
+                        .push((event_index as i64, fa_store_deletion_event.clone()));
                     store_address_to_deleted_fa_store_events.insert(
                         standardized_store,
                         fa_store_deletion_event,
@@ -331,7 +339,7 @@ pub async fn parse_v2_coin(
                     index as i64,
                     &entry_function_id_str,
                     &fungible_asset_object_helper,
-                    &store_address_to_deleted_fa_store_events,
+                    &store_address_to_fa_store_deletions,
                 )
                 .unwrap_or_else(|e| {
                     tracing::error!(
@@ -398,6 +406,7 @@ pub async fn parse_v2_coin(
                             txn_version,
                             txn_timestamp,
                             &fungible_asset_object_helper,
+                            &store_address_to_deleted_fa_store_events,
                         )
                         .unwrap_or_else(|e| {
                             tracing::error!(

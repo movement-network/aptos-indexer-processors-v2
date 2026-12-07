@@ -86,6 +86,9 @@ mod sdk_fungible_asset_processor_tests {
     pub const IMPORTED_MAINNET_TXNS_2953383999_FA_SECONDARY_STORE_DELETION: &[u8] = include_bytes!(
         "test_transactions/aptos_mainnet/2953383999_fa_secondary_store_deletion.json"
     );
+    pub const IMPORTED_MAINNET_TXNS_2975888978_FA_SECONDARY_STORE_BURNT_OBJECT_STILL_EXISTS: &[u8] = include_bytes!(
+        "test_transactions/aptos_mainnet/2975888978_fa_secondary_store_burnt_object_still_exists.json"
+    );
 
     // Test case for processing a specific testnet transaction (Validator Transaction)
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -346,6 +349,17 @@ mod sdk_fungible_asset_processor_tests {
         process_single_batch_txns(
             &[IMPORTED_MAINNET_TXNS_2953383999_FA_SECONDARY_STORE_DELETION],
             Some("fa_secondary_store_deletion".to_string()),
+        )
+        .await;
+    }
+
+    /// The transaction removes the fungible store 0x1198..f34d but keeps its object.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn test_fungible_asset_processor_fungible_store_deletion_event_with_object_still_exists()
+    {
+        process_single_batch_txns(
+            &[IMPORTED_MAINNET_TXNS_2975888978_FA_SECONDARY_STORE_BURNT_OBJECT_STILL_EXISTS],
+            Some("fungible_store_deletion_event_with_object_still_exists".to_string()),
         )
         .await;
     }
