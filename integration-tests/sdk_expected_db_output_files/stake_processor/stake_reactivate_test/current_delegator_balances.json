@@ -5,7 +5,7 @@
     "pool_type": "inactive_shares",
     "table_handle": "0x987303c1020f9fcfc436059708bf9280e54bf819471b119e8c553b6b06b04e71",
     "last_transaction_version": 139449359,
-    "parent_table_handle": "0x987303c1020f9fcfc436059708bf9280e54bf819471b119e8c553b6b06b04e71",
+    "parent_table_handle": "0xc00ee123b3e8468df4ef1dd4bb82b1cf52584df49de7ec458e89f57a6ad80a72",
     "shares": "0"
   }
 ]

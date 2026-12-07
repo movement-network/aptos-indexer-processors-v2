@@ -340,7 +340,7 @@ impl CurrentDelegatorBalance {
                     table_handle: table_handle.clone(),
                     last_transaction_version: txn_version,
                     shares: BigDecimal::zero(),
-                    parent_table_handle: table_handle,
+                    parent_table_handle: inactive_pool_handle,
                     block_timestamp,
                 },
             )));
