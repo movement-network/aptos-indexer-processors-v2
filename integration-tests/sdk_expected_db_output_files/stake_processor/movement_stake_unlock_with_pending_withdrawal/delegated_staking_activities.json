@@ -1,0 +1,18 @@
+[
+  {
+    "transaction_version": 227226491,
+    "event_index": 7,
+    "delegator_address": "0x6b73453969f060a5e811ace99df6c90c91a46f674b64a11a85227329e729b6ff",
+    "pool_address": "0x830bfd0cd58b06dc938d409b6f3bc8ee97818ffcf9b32d714c068454afb644c7",
+    "event_type": "0x1::delegation_pool::WithdrawStake",
+    "amount": "14928833754"
+  },
+  {
+    "transaction_version": 227226491,
+    "event_index": 8,
+    "delegator_address": "0x6b73453969f060a5e811ace99df6c90c91a46f674b64a11a85227329e729b6ff",
+    "pool_address": "0x830bfd0cd58b06dc938d409b6f3bc8ee97818ffcf9b32d714c068454afb644c7",
+    "event_type": "0x1::delegation_pool::UnlockStake",
+    "amount": "27334655105"
+  }
+]

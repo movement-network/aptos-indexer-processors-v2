@@ -26,7 +26,7 @@ use aptos_indexer_processor_sdk::{
 pub async fn process_objects(
     transactions: Vec<Transaction>,
     db_context: &mut Option<DbContext<'_>>,
-) -> (Vec<Object>, Vec<CurrentObject>) {
+) -> anyhow::Result<(Vec<Object>, Vec<CurrentObject>)> {
     // Moving object handling here because we need a single object
     // map through transactions for lookups
     let mut all_objects = vec![];
@@ -118,8 +118,7 @@ pub async fn process_objects(
                         db_context,
                         txn_timestamp,
                     )
-                    .await
-                    .unwrap()
+                    .await?
                     {
                         all_objects.push(object.clone());
                         all_current_objects
@@ -137,5 +136,5 @@ pub async fn process_objects(
         .collect::<Vec<CurrentObject>>();
     all_current_objects.sort_by(|a, b| a.object_address.cmp(&b.object_address));
 
-    (all_objects, all_current_objects)
+    Ok((all_objects, all_current_objects))
 }

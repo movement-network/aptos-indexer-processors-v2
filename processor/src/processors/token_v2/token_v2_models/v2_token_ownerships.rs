@@ -220,7 +220,7 @@ impl TokenOwnershipV2 {
                 token_standard: TokenStandard::V2.to_string(),
                 is_fungible_v2: None,
                 transaction_timestamp: token_data.transaction_timestamp,
-                non_transferrable_by_owner: Some(is_soulbound),
+                non_transferrable_by_owner: Some(non_transferrable_by_owner),
             });
             current_ownerships.insert(
                 (
@@ -244,7 +244,7 @@ impl TokenOwnershipV2 {
                     is_fungible_v2: None,
                     last_transaction_version: token_data.transaction_version,
                     last_transaction_timestamp: token_data.transaction_timestamp,
-                    non_transferrable_by_owner: Some(is_soulbound),
+                    non_transferrable_by_owner: Some(non_transferrable_by_owner),
                 },
             );
         }
@@ -277,7 +277,7 @@ impl TokenOwnershipV2 {
                 // people might already be using it with the latter meaning so let's include both.
                 let is_soulbound = if object_metadatas
                     .get(&token_data_id)
-                    .map(|obj| obj.untransferable.as_ref())
+                    .and_then(|obj| obj.untransferable.as_ref())
                     .is_some()
                 {
                     true

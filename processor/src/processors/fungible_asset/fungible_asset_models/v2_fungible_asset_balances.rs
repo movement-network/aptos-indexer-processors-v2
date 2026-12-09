@@ -23,7 +23,7 @@ use crate::{
                 v2_fungible_asset_utils::FungibleAssetStore,
             },
         },
-        objects::v2_object_utils::ObjectAggregatedDataMapping,
+        objects::v2_object_utils::{ObjectAggregatedDataMapping, ObjectCore},
         token_v2::token_v2_models::v2_token_utils::TokenStandard,
     },
     schema::{
@@ -205,6 +205,7 @@ impl FungibleAssetBalance {
         txn_version: i64,
         txn_timestamp: chrono::NaiveDateTime,
         object_metadatas: &ObjectAggregatedDataMapping,
+        store_address_to_deleted_fa_store_events: &StoreAddressToDeletedFungibleAssetStoreEvent,
     ) -> anyhow::Result<Option<Self>> {
         if let Some(inner) = &FungibleAssetStore::from_write_resource(write_resource)? {
             let storage_id = standardize_address(write_resource.address.as_str());
@@ -238,6 +239,36 @@ impl FungibleAssetBalance {
                     token_standard: TokenStandard::V2.to_string(),
                 };
                 return Ok(Some(coin_balance));
+            }
+        } else if let Some(inner) = &ObjectCore::from_write_resource(write_resource)? {
+            // Need to handle the case where the object / resource group still exists, but the fungible store is deleted
+            // We handle this here because even though the store is deleted, its resource group would still be emitted
+            // as a write resource in the transaction
+            let storage_id = standardize_address(write_resource.address.as_str());
+            // A store can be removed and then recreated from the same ConstructorRef in one
+            // transaction. Its FungibleStore write then gives the final balance, so zero the store
+            // only if it is gone at the end of the transaction.
+            let store_exists = object_metadatas
+                .get(&storage_id)
+                .is_some_and(|object_data| object_data.fungible_asset_store.is_some());
+            if let Some(deleted_fa_store_event) = store_address_to_deleted_fa_store_events
+                .get(&storage_id)
+                .filter(|_| !store_exists)
+            {
+                let asset_type = standardize_address(deleted_fa_store_event.metadata.as_str());
+                let balance = Self {
+                    transaction_version: txn_version,
+                    write_set_change_index,
+                    storage_id: storage_id.clone(),
+                    owner_address: inner.get_owner_address(),
+                    asset_type: asset_type.clone(),
+                    is_primary: false, // Deleted stores can only be secondary
+                    is_frozen: false,
+                    amount: BigDecimal::zero(),
+                    transaction_timestamp: txn_timestamp,
+                    token_standard: TokenStandard::V2.to_string(),
+                };
+                return Ok(Some(balance));
             }
         }
 
@@ -612,6 +643,65 @@ impl From<CurrentUnifiedFungibleAssetBalance> for PostgresCurrentUnifiedFungible
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::processors::{
+        fungible_asset::fungible_asset_models::v2_fungible_asset_utils::FungibleAssetStoreDeletionEvent,
+        objects::v2_object_utils::ObjectAggregatedData,
+    };
+    use aptos_indexer_processor_sdk::aptos_protos::transaction::v1::MoveStructTag;
+
+    /// The ObjectCore write of a store's object zeroes the store only if the store is gone at the
+    /// end of the transaction. A store removed and recreated in the same transaction keeps the
+    /// balance from its FungibleStore write.
+    #[test]
+    fn test_object_core_zeroes_only_a_store_that_is_gone() {
+        let store_address = standardize_address("0xabc");
+        let object_core = WriteResource {
+            address: store_address.clone(),
+            r#type: Some(MoveStructTag {
+                address: "0x1".to_string(),
+                module: "object".to_string(),
+                name: "ObjectCore".to_string(),
+                generic_type_params: vec![],
+            }),
+            type_str: "0x1::object::ObjectCore".to_string(),
+            data: r#"{"allow_ungated_transfer":false,"guid_creation_num":"1","owner":"0xdef"}"#
+                .to_string(),
+            ..Default::default()
+        };
+        let deleted_stores =
+            AHashMap::from([(store_address.clone(), FungibleAssetStoreDeletionEvent {
+                store: "0xabc".to_string(),
+                owner: "0xdef".to_string(),
+                metadata: "0xa".to_string(),
+            })]);
+        let parse = |fungible_asset_store: Option<FungibleAssetStore>| {
+            let object_metadatas =
+                AHashMap::from([(store_address.clone(), ObjectAggregatedData {
+                    fungible_asset_store,
+                    ..Default::default()
+                })]);
+            FungibleAssetBalance::get_v2_from_write_resource(
+                &object_core,
+                0,
+                1,
+                chrono::NaiveDateTime::default(),
+                &object_metadatas,
+                &deleted_stores,
+            )
+            .unwrap()
+        };
+
+        let removed = parse(None).unwrap();
+        assert_eq!(removed.storage_id, store_address);
+        assert_eq!(removed.owner_address, standardize_address("0xdef"));
+        assert_eq!(removed.asset_type, standardize_address("0xa"));
+        assert_eq!(removed.amount, BigDecimal::zero());
+
+        let recreated =
+            serde_json::from_str(r#"{"metadata":{"inner":"0xa"},"balance":"5","frozen":false}"#)
+                .unwrap();
+        assert!(parse(Some(recreated)).is_none());
+    }
 
     #[test]
     fn test_is_primary() {

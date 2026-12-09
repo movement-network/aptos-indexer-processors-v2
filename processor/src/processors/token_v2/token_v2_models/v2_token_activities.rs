@@ -84,21 +84,33 @@ impl TokenActivityV2 {
         {
             let event_account_address =
                 standardize_address(&event.key.as_ref().unwrap().account_address);
-            // burn and mint events are attached to the collection. The rest should be attached to the token
+            // burn and mint events are attached to the collection. The rest should be attached to the token.
+            // Module events (e.g. 0x4::token::Mutation) are emitted at 0x0, so they carry the token in the payload.
             let token_data_id = match token_event {
                 V2TokenEvent::MintEvent(inner) => inner.get_token_address(),
                 V2TokenEvent::Mint(inner) => inner.get_token_address(),
                 V2TokenEvent::BurnEvent(inner) => inner.get_token_address(),
                 V2TokenEvent::Burn(inner) => inner.get_token_address(),
                 V2TokenEvent::TransferEvent(inner) => inner.get_object_address(),
+                V2TokenEvent::TokenMutation(inner) => inner.get_token_address(),
                 _ => event_account_address.clone(),
             };
 
-            if let Some(metadata) = token_v2_metadata.get(&token_data_id) {
-                let object_core = &metadata.object.object_core;
+            let metadata = token_v2_metadata.get(&token_data_id);
+            // Mutation rows take everything from the event and the sender, so they are written
+            // without the token's metadata, which is missing when the token is burnt in the same
+            // transaction. Every other event still needs the metadata, so owner_address is Some
+            // in their arms.
+            let is_mutation = matches!(
+                token_event,
+                V2TokenEvent::TokenMutationEvent(_) | V2TokenEvent::TokenMutation(_)
+            );
+            if metadata.is_some() || is_mutation {
+                let owner_address =
+                    metadata.map(|metadata| metadata.object.object_core.get_owner_address());
                 let token_activity_helper = match token_event {
                     V2TokenEvent::MintEvent(_) => TokenActivityHelperV2 {
-                        from_address: Some(object_core.get_owner_address()),
+                        from_address: owner_address,
                         to_address: None,
                         token_amount: BigDecimal::one(),
                         before_value: None,
@@ -106,7 +118,7 @@ impl TokenActivityV2 {
                         event_type: event_type.clone(),
                     },
                     V2TokenEvent::Mint(_) => TokenActivityHelperV2 {
-                        from_address: Some(object_core.get_owner_address()),
+                        from_address: owner_address,
                         to_address: None,
                         token_amount: BigDecimal::one(),
                         before_value: None,
@@ -115,7 +127,7 @@ impl TokenActivityV2 {
                     },
                     V2TokenEvent::TokenMutationEvent(inner) => TokenActivityHelperV2 {
                         // whoever submitted the mutation event is the from address
-                        from_address: Some(sender.to_owned()),
+                        from_address: Some(standardize_address(sender)),
                         to_address: None,
                         token_amount: BigDecimal::zero(),
                         before_value: Some(inner.old_value.clone()),
@@ -123,15 +135,16 @@ impl TokenActivityV2 {
                         event_type: event_type.clone(),
                     },
                     V2TokenEvent::TokenMutation(inner) => TokenActivityHelperV2 {
-                        from_address: Some(inner.token_address.clone()),
+                        // whoever submitted the mutation event is the from address
+                        from_address: Some(standardize_address(sender)),
                         to_address: None,
                         token_amount: BigDecimal::zero(),
                         before_value: Some(inner.old_value.clone()),
                         after_value: Some(inner.new_value.clone()),
-                        event_type: "0x4::collection::MutationEvent".to_string(),
+                        event_type: "0x4::token::MutationEvent".to_string(),
                     },
                     V2TokenEvent::BurnEvent(_) => TokenActivityHelperV2 {
-                        from_address: Some(object_core.get_owner_address()),
+                        from_address: owner_address,
                         to_address: None,
                         token_amount: BigDecimal::one(),
                         before_value: None,
@@ -139,7 +152,7 @@ impl TokenActivityV2 {
                         event_type: event_type.clone(),
                     },
                     V2TokenEvent::Burn(_) => TokenActivityHelperV2 {
-                        from_address: Some(object_core.get_owner_address()),
+                        from_address: owner_address,
                         to_address: None,
                         token_amount: BigDecimal::one(),
                         before_value: None,
@@ -484,5 +497,87 @@ impl From<TokenActivityV2> for PostgresTokenActivityV2 {
             is_fungible_v2: raw_item.is_fungible_v2,
             transaction_timestamp: raw_item.transaction_timestamp,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aptos_indexer_processor_sdk::aptos_protos::transaction::v1::EventKey;
+
+    /// A token mutated and then burnt in the same transaction has no object metadata. The
+    /// mutation row takes everything from the event and the sender, so it must still be written
+    /// as a mutation, not as the burn fallback.
+    #[tokio::test]
+    async fn test_token_mutation_without_object_metadata() {
+        let event = Event {
+            key: Some(EventKey {
+                account_address: "0x0".to_string(),
+                ..Default::default()
+            }),
+            type_str: "0x4::token::Mutation".to_string(),
+            data: r#"{"token_address":"0xabc","mutated_field_name":"uri","old_value":"old","new_value":"new"}"#
+                .to_string(),
+            ..Default::default()
+        };
+
+        let activity = TokenActivityV2::get_nft_v2_from_parsed_event(
+            &event,
+            1,
+            chrono::NaiveDateTime::default(),
+            0,
+            &None,
+            &ObjectAggregatedDataMapping::default(),
+            "0xdef",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(activity.token_data_id, standardize_address("0xabc"));
+        assert_eq!(activity.type_, "0x4::token::MutationEvent");
+        assert_eq!(activity.token_amount, BigDecimal::zero());
+        assert_eq!(activity.from_address, Some(standardize_address("0xdef")));
+        assert_eq!(activity.from_address.as_ref().unwrap().len(), 66);
+        assert_eq!(activity.before_value, Some("old".to_string()));
+        assert_eq!(activity.after_value, Some("new".to_string()));
+    }
+
+    /// The same for the legacy handle event, which is emitted at the token's address.
+    #[tokio::test]
+    async fn test_token_mutation_event_without_object_metadata() {
+        let token_address = standardize_address("0xabc");
+        // deliberately unpadded: the caller passes the raw request sender
+        let sender = "0xdef".to_string();
+        let event = Event {
+            key: Some(EventKey {
+                account_address: token_address.clone(),
+                ..Default::default()
+            }),
+            type_str: "0x4::token::MutationEvent".to_string(),
+            data: r#"{"mutated_field_name":"uri","old_value":"old","new_value":"new"}"#.to_string(),
+            ..Default::default()
+        };
+
+        let activity = TokenActivityV2::get_nft_v2_from_parsed_event(
+            &event,
+            1,
+            chrono::NaiveDateTime::default(),
+            0,
+            &None,
+            &ObjectAggregatedDataMapping::default(),
+            &sender,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(activity.token_data_id, token_address);
+        assert_eq!(activity.type_, "0x4::token::MutationEvent");
+        assert_eq!(activity.token_amount, BigDecimal::zero());
+        assert_eq!(activity.from_address, Some(standardize_address("0xdef")));
+        assert_eq!(activity.from_address.as_ref().unwrap().len(), 66);
+        assert_eq!(activity.before_value, Some("old".to_string()));
+        assert_eq!(activity.after_value, Some("new".to_string()));
     }
 }

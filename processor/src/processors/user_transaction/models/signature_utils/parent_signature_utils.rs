@@ -264,6 +264,21 @@ pub fn parse_fee_payer_signature(
             block_timestamp,
         ));
     }
+    // The fee payer signs too. Like the original aptos-core indexer, record it as a primary
+    // signature after the secondary signers. Its key (true, secondary signers + 1) cannot collide
+    // with the sender's (true, 0) or a secondary signer's (false, 0..n).
+    if let Some(fee_payer_signer) = s.fee_payer_signer.as_ref() {
+        signatures.append(&mut from_account_signature(
+            fee_payer_signer,
+            sender,
+            transaction_version,
+            transaction_block_height,
+            true,
+            (s.secondary_signer_addresses.len() + 1) as i64,
+            Some(&s.fee_payer_address),
+            block_timestamp,
+        ));
+    }
     signatures
 }
 
@@ -307,4 +322,53 @@ pub fn parse_single_sender(
         None,
         block_timestamp,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aptos_indexer_processor_sdk::aptos_protos::transaction::v1::{
+        account_signature::Signature as AccountSignatureEnum, AccountSignature,
+    };
+
+    fn ed25519(key: u8) -> AccountSignature {
+        AccountSignature {
+            r#type: AccountSignatureTypeEnum::Ed25519 as i32,
+            signature: Some(AccountSignatureEnum::Ed25519(Ed25519Signature {
+                public_key: vec![key; 32],
+                signature: vec![key; 64],
+            })),
+        }
+    }
+
+    /// One row per signer, each with a distinct primary key.
+    #[test]
+    fn test_fee_payer_signature_includes_the_fee_payer() {
+        let s = FeePayerSignature {
+            sender: Some(ed25519(1)),
+            secondary_signer_addresses: vec!["0x2".to_string()],
+            secondary_signers: vec![ed25519(2)],
+            fee_payer_address: "0x3".to_string(),
+            fee_payer_signer: Some(ed25519(3)),
+        };
+
+        let rows: Vec<_> =
+            parse_fee_payer_signature(&s, &"0x1".to_string(), 1, 1, Default::default())
+                .into_iter()
+                .map(|r| {
+                    (
+                        r.signer,
+                        r.is_sender_primary,
+                        r.multi_agent_index,
+                        r.multi_sig_index,
+                    )
+                })
+                .collect();
+
+        assert_eq!(rows, vec![
+            (standardize_address("0x1"), true, 0, 0),
+            (standardize_address("0x2"), false, 0, 0),
+            (standardize_address("0x3"), true, 2, 0),
+        ]);
+    }
 }

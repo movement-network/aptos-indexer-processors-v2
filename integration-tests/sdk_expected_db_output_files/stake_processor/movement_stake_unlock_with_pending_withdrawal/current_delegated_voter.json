@@ -1,0 +1,11 @@
+[
+  {
+    "delegation_pool_address": "0x830bfd0cd58b06dc938d409b6f3bc8ee97818ffcf9b32d714c068454afb644c7",
+    "delegator_address": "0x393f2add5c400fbe4088fc90258bd57e2e6f0a1430418b9575080e65700b6f01",
+    "table_handle": null,
+    "voter": "0x393f2add5c400fbe4088fc90258bd57e2e6f0a1430418b9575080e65700b6f01",
+    "pending_voter": "0x393f2add5c400fbe4088fc90258bd57e2e6f0a1430418b9575080e65700b6f01",
+    "last_transaction_version": 227226491,
+    "last_transaction_timestamp": "2026-10-14T02:20:05.350441"
+  }
+]
